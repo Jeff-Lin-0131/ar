@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta charset="utf-8" />
+    <title>MindAR Image Tracking</title>
+    <!-- 引入官方 A-Frame 函式庫 -->
+    <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+    <!-- 引入官方 MindAR A-Frame 擴充套件 -->
+    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+    <style>
+      /* 確保在手機上相機畫面能滿版顯示，不產生捲軸或白邊 */
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+      }
+
+      /* 右上角「識別圖參考」按鈕樣式 */
+      #ref-btn {
+        position: fixed;
+        top: 16px;
+        right: 16px;
+        z-index: 1000;
+        padding: 8px 14px;
+        background: rgba(0, 0, 0, 0.65);
+        color: #fff;
+        border: 1px solid rgba(255, 255, 255, 0.4);
+        border-radius: 8px;
+        font-size: 14px;
+        cursor: pointer;
+      }
+
+      /* 識別圖預覽遮罩層 */
+      #ref-modal {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 1001;
+        background: rgba(0, 0, 0, 0.85);
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      #ref-modal.show {
+        display: flex;
+      }
+
+      #ref-modal img {
+        max-width: 85%;
+        max-height: 75%;
+        border-radius: 8px;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+      }
+
+      #ref-close {
+        padding: 8px 20px;
+        background: #fff;
+        color: #000;
+        border: none;
+        border-radius: 8px;
+        font-size: 14px;
+        cursor: pointer;
+      }
+    </style>
+    <script>
+      // 自訂平滑淡入淡出元件，讓追蹤物件出現與消失時更自然
+      AFRAME.registerComponent('smooth-fade', {
+        init: function () {
+          const target = this.el;
+          let opacity = 0;
+          let targetOpacity = 0;
+          const speed = 0.08; // 淡入淡出速度（數值越小越慢）
+
+          // 監聽 MindAR 偵測到目標事件 -> 設定目標透明度為 1（淡入）
+          target.addEventListener('targetFound', () => {
+            targetOpacity = 1;
+          });
+
+          // 監聽 MindAR 遺失目標事件 -> 設定目標透明度為 0（淡出）
+          target.addEventListener('targetLost', () => {
+            targetOpacity = 0;
+          });
+
+          // 每一幀平滑更新所有子物件（平面與 3D 模型）的透明度
+          this.tick = function () {
+            if (Math.abs(opacity - targetOpacity) < 0.01) {
+              opacity = targetOpacity;
+            } else {
+              opacity += (targetOpacity - opacity) * speed;
+            }
+
+            // 當完全透明時隱藏物件，否則顯示並套用透明度
+            const isVisible = opacity > 0.01;
+            target.object3D.visible = isVisible;
+
+            if (isVisible) {
+              target.object3D.traverse((node) => {
+                if (node.isMesh && node.material) {
+                  const materials = Array.isArray(node.material)
+                    ? node.material
+                    : [node.material];
+                  materials.forEach((mat) => {
+                    mat.transparent = true;
+                    mat.opacity = opacity;
+                  });
+                }
+              });
+            }
+          };
+        }
+      });
+    </script>
+  </head>
+  <body>
+    <!-- 右上角識別圖參考按鈕與彈出預覽視窗 -->
+    <button id="ref-btn" type="button">識別圖參考</button>
+    <div id="ref-modal">
+      <img src="./card.jpg" alt="識別圖參考" />
+      <button id="ref-close" type="button">關閉</button>
+    </div>
+
+    <!-- 
+      MindAR 圖片追蹤場景設定：
+      - imageTargetSrc: 官方範例的辨識目標檔案 (.mind)。之後您可替換成自己產生的檔案網址。
+      - filterMinCF / filterBeta: 官方平滑濾波參數，用來大幅減少追蹤時的抖動。
+      - missTolerance: 容忍短暫遺失幀數，避免畫面頻繁閃爍。
+      - embedded: 讓場景嵌入網頁中
+      - vr-mode-ui: 關閉 VR 眼鏡按鈕
+      - device-orientation-permission-ui: 關閉陀螺儀權限提示 UI
+    -->
+    <a-scene
+      mindar-image="imageTargetSrc: ./targets.mind; filterMinCF: 0.0001; filterBeta: 0.001; missTolerance: 5;"
+      color-space="sRGB"
+      renderer="colorManagement: true, physicallyCorrectLights"
+      vr-mode-ui="enabled: false"
+      device-orientation-permission-ui="enabled: false"
+    >
+      <!-- 預載入素材（官方範例的圖片與 3D 模型） -->
+      <a-assets>
+        <img
+          id="card"
+          src="https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/examples/image-tracking/assets/card-example/card.png"
+          crossorigin="anonymous"
+        />
+        <a-asset-item
+          id="avatarModel"
+          src="https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/examples/image-tracking/assets/card-example/softmind/scene.gltf"
+        ></a-asset-item>
+      </a-assets>
+
+      <!-- 相機設定（關閉滑鼠拖曳視角） -->
+      <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+      <!-- 追蹤目標 (targetIndex: 0 代表 .mind 檔裡的第一張圖)，加上 smooth-fade 實現淡入淡出 -->
+      <a-entity mindar-image-target="targetIndex: 0" smooth-fade>
+        <!-- 貼在辨識圖上的平面底圖 -->
+        <a-plane
+          src="#card"
+          position="0 0 0"
+          height="0.552"
+          width="1"
+          rotation="0 0 0"
+        ></a-plane>
+        <!-- 辨識成功後顯示的 3D 模型（帶有上下浮動動畫） -->
+        <a-gltf-model
+          rotation="0 0 0"
+          position="0 0 0.1"
+          scale="0.005 0.005 0.005"
+          src="#avatarModel"
+          animation="property: position; to: 0 0.1 0.1; dur: 1000; easing: easeInOutQuad; loop: true; dir: alternate"
+        ></a-gltf-model>
+      </a-entity>
+    </a-scene>
+
+    <script>
+      // 控制「識別圖參考」彈出視窗開關
+      const refBtn = document.getElementById('ref-btn');
+      const refModal = document.getElementById('ref-modal');
+      const refClose = document.getElementById('ref-close');
+
+      refBtn.addEventListener('click', () => {
+        refModal.classList.add('show');
+      });
+
+      refClose.addEventListener('click', () => {
+        refModal.classList.remove('show');
+      });
+
+      refModal.addEventListener('click', (e) => {
+        if (e.target === refModal) {
+          refModal.classList.remove('show');
+        }
+      });
+    </script>
+  </body>
+</html>

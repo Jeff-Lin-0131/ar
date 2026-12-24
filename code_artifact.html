@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <!-- 確保在手機與各種螢幕尺寸下正確縮放 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>極簡頁面</title>
+
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- 載入 Inter 與思源黑體 (Noto Sans TC) 以確保中英文字體清晰簡約 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Noto+Sans+TC:wght@400;500&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- 設定 Tailwind 預設字體 -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans TC"', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+</head>
+
+<!--
+  使用 min-h-[100dvh] 確保在手機瀏覽器（含動態網址列）中仍能精準垂直置中，
+  並自動適應使用者的系統淺色 / 深色模式。
+-->
+<body class="font-sans min-h-[100dvh] w-full bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 flex items-center justify-center p-6 antialiased overflow-hidden select-none">
+
+  <!-- 主要內容區：純淨留白，僅包含置中的單一按鈕 -->
+  <main class="w-full flex items-center justify-center">
+    <button
+      id="mainButton"
+      type="button"
+      aria-label="主要按鈕"
+      class="px-9 py-3.5 rounded-full bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 text-base font-medium tracking-wider shadow-sm hover:bg-neutral-800 dark:hover:bg-neutral-200 hover:shadow-md active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-neutral-950 transition-all duration-200 cursor-pointer touch-manipulation"
+    >
+      點擊
+    </button>
+  </main>
+
+  <!-- 輕量級提示訊息（點擊按鈕後短暫顯示，不影響按鈕置中位置） -->
+  <div
+    id="toast"
+    role="status"
+    aria-live="polite"
+    class="fixed bottom-10 left-1/2 -translate-x-1/2 translate-y-2 px-4 py-2 rounded-full bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 text-sm border border-neutral-200/80 dark:border-neutral-800 shadow-sm opacity-0 pointer-events-none transition-all duration-300"
+  >
+    已點擊
+  </div>
+
+  <!-- 頁面互動邏輯 -->
+  <script>
+    /**
+     * 初始化按鈕點擊事件與提示框顯示邏輯
+     */
+    (function initMinimalPage() {
+      try {
+        const button = document.getElementById('mainButton');
+        const toast = document.getElementById('toast');
+        let toastTimer = null;
+
+        if (!button || !toast) {
+          return;
+        }
+
+        /**
+         * 顯示短暫的底部提示訊息，取代瀏覽器原生的 alert()
+         * @param {string} message - 要顯示的文字內容
+         */
+        function showToast(message) {
+          toast.textContent = message;
+
+          // 顯示提示框並套用微幅上浮動畫
+          toast.classList.remove('opacity-0', 'translate-y-2');
+          toast.classList.add('opacity-100', 'translate-y-0');
+
+          // 若短時間內重複點擊，重置自動隱藏計時器
+          if (toastTimer) {
+            clearTimeout(toastTimer);
+          }
+
+          toastTimer = setTimeout(() => {
+            toast.classList.remove('opacity-100', 'translate-y-0');
+            toast.classList.add('opacity-0', 'translate-y-2');
+          }, 1500);
+        }
+
+        // 監聽點擊事件（同時相容滑鼠點擊與手機觸控）
+        button.addEventListener('click', () => {
+          showToast('已點擊');
+        });
+      } catch (error) {
+        console.error('初始化互動事件時發生錯誤：', error);
+      }
+    })();
+  </script>
+</body>
+</html>
